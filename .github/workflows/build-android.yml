@@ -1,0 +1,86 @@
+name: Build Android Pass (includes Authenticator)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      android_ref:
+        description: 'android-pass git ref (branch/tag/commit)'
+        required: false
+        default: 'main'
+  schedule:
+    - cron: '0 0 * * 1' # Weekly Monday 00:00 UTC
+
+env:
+  ANDROID_REPO: protonpass/android-pass
+  ANDROID_REF: ${{ github.event.inputs.android_ref || 'main' }}
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      - name: Clone android-pass
+        run: |
+          git clone --depth 1 --branch ${{ env.ANDROID_REF }} \
+            https://github.com/${{ env.ANDROID_REPO }}.git android-pass
+        continue-on-error: false
+
+      - name: Get upstream commit info
+        id: upstream
+        run: |
+          cd android-pass
+          echo "sha=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+          echo "date=$(git log -1 --format=%cd --date=short)" >> $GITHUB_OUTPUT
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Build debug APK
+        run: |
+          cd android-pass
+          chmod +x gradlew
+          ./gradlew assembleDevProdDebug --no-daemon --stacktrace
+        env:
+          JAVA_OPTS: "-Xmx4g"
+
+      - name: Find and collect APKs
+        run: |
+          mkdir -p artifacts
+          find android-pass/app/build/outputs/apk -name "*.apk" -exec cp {} artifacts/ \;
+          ls -la artifacts/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: proton-pass-android-${{ steps.upstream.outputs.sha }}
+          path: artifacts/
+          retention-days: 30
+
+      - name: Create Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          body: |
+            Proton Pass Android debug build (includes Authenticator/TOTP)
+            Source: ${{ env.ANDROID_REPO }}@${{ steps.upstream.outputs.sha }}
+            Date: ${{ steps.upstream.outputs.date }}

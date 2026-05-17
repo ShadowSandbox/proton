@@ -1,0 +1,7 @@
+This repository contains build automation scripts only.
+
+The source code being built is licensed under:
+- ProtonMail/WebClients: GPL-3.0 (https://github.com/ProtonMail/WebClients/blob/main/LICENSE)
+- protonpass/android-pass: GPL-3.0 (https://github.com/protonpass/android-pass/blob/main/LICENSE)
+
+The build scripts in this repository are provided as-is for personal use.

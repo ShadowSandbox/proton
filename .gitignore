@@ -1,0 +1,9 @@
+webclient/
+android-pass/
+artifacts/
+*.apk
+*.dmg
+*.app
+node_modules/
+target/
+.gradle/
